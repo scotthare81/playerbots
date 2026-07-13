@@ -86,7 +86,8 @@ Unit* PartyMemberValue::FindPartyMember(FindPlayerPredicate &predicate, bool ign
     }
 
     std::list<Player*> healers, tanks, others, masters;
-    if (master) masters.push_back(master);
+    if (master && !(ignoreTanks && ai->IsTank(master)))
+        masters.push_back(master);
     for (std::list<ObjectGuid>::iterator i = nearestPlayers.begin(); i != nearestPlayers.end(); ++i)
     {
         Player* player = dynamic_cast<Player*>(ai->GetUnit(*i));
@@ -95,11 +96,16 @@ Unit* PartyMemberValue::FindPartyMember(FindPlayerPredicate &predicate, bool ign
             continue;
         }
 
+        if (ignoreTanks && ai->IsTank(player))
+        {
+            continue;
+        }
+
         if (ai->IsHeal(player))
         {
             healers.push_back(player);
         }
-        else if (ai->IsTank(player) && !ignoreTanks)
+        else if (ai->IsTank(player))
         {
             tanks.push_back(player);
         }

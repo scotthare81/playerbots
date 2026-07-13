@@ -9,7 +9,7 @@ ConfVersion=2020072501
 AiPlayerbot.Enabled = 1
 
 # Enable random bot system
-AiPlayerbot.RandomBotAutologin = 1
+AiPlayerbot.RandomBotAutologin = 0
 
 # Log on all random bots on start
 AiPlayerbot.RandomBotLoginAtStartup = 1

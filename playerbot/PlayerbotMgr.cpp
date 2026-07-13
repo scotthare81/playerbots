@@ -327,6 +327,7 @@ Player* PlayerbotHolder::GetPlayerBot(uint32 playerGuid) const
 
 void PlayerbotHolder::JoinChatChannels(Player* bot)
 {
+/*
     // bots join World chat if not solo oriented
     if (bot->GetLevel() >= 10 && sRandomPlayerbotMgr.IsFreeBot(bot) && bot->GetPlayerbotAI() && bot->GetPlayerbotAI()->GetGrouperType() != GrouperType::SOLO)
     {
@@ -339,7 +340,8 @@ void PlayerbotHolder::JoinChatChannels(Player* bot)
         pkt << std::string("World");
         pkt << ""; // Pass
         bot->GetSession()->HandleJoinChannelOpcode(pkt);
-    }
+    }*/
+
     // join standard channels
     uint8 locale = BroadcastHelper::GetLocale();
 
