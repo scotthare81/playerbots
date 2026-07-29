@@ -81,6 +81,7 @@
 #include "SetValueAction.h"
 #include "GlyphAction.h"
 #include "SayAction.h"
+#include "UpdateGearAction.h"
 
 namespace ai
 {
@@ -124,6 +125,8 @@ namespace ai
             creators["reward"] = [](PlayerbotAI* ai) { return new RewardAction(ai); };
             creators["trade"] = [](PlayerbotAI* ai) { return new TradeAction(ai); };
             creators["talents"] = [](PlayerbotAI* ai) { return new ChangeTalentsAction(ai); };
+            creators["spec"] = [](PlayerbotAI* ai) { return new ChangeTalentsAction(ai, "talents"); };
+            creators["gear"] = [](PlayerbotAI* ai) { return new UpdateGearAction(ai, true); };
             creators["spells"] = [](PlayerbotAI* ai) { return new ListSpellsAction(ai); };
             creators["co"] = [](PlayerbotAI* ai) { return new ChangeCombatStrategyAction(ai); };
             creators["nc"] = [](PlayerbotAI* ai) { return new ChangeNonCombatStrategyAction(ai); };

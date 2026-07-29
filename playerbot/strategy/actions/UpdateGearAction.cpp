@@ -3,10 +3,11 @@
 #include "UpdateGearAction.h"
 #include "playerbot/RandomPlayerbotMgr.h"
 #include "playerbot/AiFactory.h"
+#include "playerbot/PlayerbotFactory.h"
 
 using namespace ai;
 
-UpdateGearAction::UpdateGearAction(PlayerbotAI* ai): Action(ai, "update gear")
+UpdateGearAction::UpdateGearAction(PlayerbotAI* ai, bool manualCommand): Action(ai, "update gear"), manualCommand(manualCommand)
 {
     enchants.clear();
 }
@@ -14,6 +15,22 @@ UpdateGearAction::UpdateGearAction(PlayerbotAI* ai): Action(ai, "update gear")
 bool UpdateGearAction::Execute(Event& event)
 {
     Player* requester = event.getOwner() ? event.getOwner() : GetMaster();
+    ai->TellError(requester, "AICraft gear action executed");
+
+    int32 forcedProgressionLevel = -1;
+    if (manualCommand)
+    {
+        std::string param = event.getParam();
+        std::istringstream input(param);
+        input >> forcedProgressionLevel;
+
+        if (input.fail() || forcedProgressionLevel < 0 ||
+            forcedProgressionLevel >= MAX_GEAR_PROGRESSION_LEVEL)
+        {
+            ai->TellError(requester, "Usage: gear 0-5");
+            return false;
+        }
+    }
 
     // Get bot class and spec
     const uint8 cls = bot->getClass();
@@ -64,13 +81,48 @@ bool UpdateGearAction::Execute(Event& event)
         }
     }
 
+    // Synchronize all legal class weapon and armor proficiencies.
+    // This also fixes older bots created before these skills were initialized.
+    PlayerbotFactory factory(bot, bot->GetLevel());
+    factory.InitSkills();
+
     const uint8 avgProgressionLevel = GetMasterAverageProgressionLevel();
+
+    // Clear slots explicitly configured as empty before equipping anything.
+    // This is required when replacing a one-hand + off-hand combination
+    // with a two-handed weapon.
+    for (uint8 slot = 0; slot < SLOT_EMPTY; slot++)
+    {
+        const uint8 itemProgressionLevel = forcedProgressionLevel >= 0
+            ? uint8(forcedProgressionLevel)
+            : GetMasterItemProgressionLevel(slot, avgProgressionLevel);
+
+        const int32 configuredItemId =
+            sPlayerbotAIConfig.gearProgressionSystemItems
+                [itemProgressionLevel][cls][spec][slot];
+
+        if (configuredItemId == 0)
+        {
+            Item* oldItem =
+                bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+
+            if (oldItem)
+            {
+                bot->DestroyItem(
+                    oldItem->GetBagSlot(),
+                    oldItem->GetSlot(),
+                    true);
+            }
+        }
+    }
 
     // Get gear for the progression level
     for (uint8 slot = 0; slot < SLOT_EMPTY; slot++)
     {
         // Get the master item phase for this slot
-        const uint8 itemProgressionLevel = GetMasterItemProgressionLevel(slot, avgProgressionLevel);
+        const uint8 itemProgressionLevel = forcedProgressionLevel >= 0
+            ? uint8(forcedProgressionLevel)
+            : GetMasterItemProgressionLevel(slot, avgProgressionLevel);
 
         // Retrieve the desired item from the progression levels
         const int32 itemId = sPlayerbotAIConfig.gearProgressionSystemItems[itemProgressionLevel][cls][spec][slot];
@@ -78,35 +130,114 @@ bool UpdateGearAction::Execute(Event& event)
         {
             const uint32 pItemId = (uint32)itemId;
             Item* oldItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
-            if (oldItem)
+            if (oldItem && oldItem->GetEntry() == pItemId)
             {
-                // Ignore this item as it is already equipped
-                if (oldItem->GetEntry() == pItemId)
-                {
-                    continue;
-                }
-
-                // Destroy the old item
-                bot->DestroyItem(oldItem->GetBagSlot(), oldItem->GetSlot(), true);
+                continue;
             }
 
             if (pItemId > 0)
             {
-                // Try to equip and enchant the item
-                uint16 eDest;
-                if (RandomPlayerbotMgr::CanEquipUnseenItem(bot, slot, eDest, pItemId) == EQUIP_ERR_OK)
+                // Validate the replacement before destroying the currently equipped item.
+                uint16 eDest = 0;
+                InventoryResult result =
+                    RandomPlayerbotMgr::CanEquipUnseenItem(bot, slot, eDest, pItemId);
+
+                if (result == EQUIP_ERR_OK)
                 {
-                    Item* pItem = bot->EquipNewItem(eDest, pItemId, true);
+                    const uint32 oldItemId =
+                        oldItem ? oldItem->GetEntry() : 0;
+
+                    if (oldItem)
+                    {
+                        bot->DestroyItem(
+                            oldItem->GetBagSlot(),
+                            oldItem->GetSlot(),
+                            true);
+                    }
+
+                    Item* pItem =
+                        bot->EquipNewItem(eDest, pItemId, true);
+
                     if (pItem)
                     {
                         pItem->SetOwnerGuid(bot->GetObjectGuid());
                         EnchantItem(pItem);
                     }
+                    else
+                    {
+                        std::ostringstream ss;
+                        ss << "EquipNewItem failed: item="
+                           << pItemId
+                           << " slot=" << uint32(slot)
+                           << " dest=" << eDest;
+
+                        ai->TellError(requester, ss.str());
+
+                        // Restore the previous equipped item so the
+                        // bot is never left with an empty slot.
+                        if (oldItemId > 0)
+                        {
+                            uint16 restoreDest = 0;
+                            InventoryResult restoreResult =
+                                RandomPlayerbotMgr::CanEquipUnseenItem(
+                                    bot,
+                                    slot,
+                                    restoreDest,
+                                    oldItemId);
+
+                            if (restoreResult == EQUIP_ERR_OK)
+                            {
+                                Item* restoredItem =
+                                    bot->EquipNewItem(
+                                        restoreDest,
+                                        oldItemId,
+                                        true);
+
+                                if (restoredItem)
+                                {
+                                    restoredItem->SetOwnerGuid(
+                                        bot->GetObjectGuid());
+                                }
+                                else
+                                {
+                                    ai->TellError(
+                                        requester,
+                                        "Failed to restore old item");
+                                }
+                            }
+                            else
+                            {
+                                std::ostringstream restoreError;
+                                restoreError
+                                    << "Old item restore rejected: item="
+                                    << oldItemId
+                                    << " slot=" << uint32(slot)
+                                    << " result="
+                                    << uint32(restoreResult);
+
+                                ai->TellError(
+                                    requester,
+                                    restoreError.str());
+                            }
+                        }
+                    }
                 }
                 else
                 {
+                    const ItemPrototype* proto = sObjectMgr.GetItemPrototype(pItemId);
+
                     std::ostringstream ss;
-                    ss << "Failed to equip item " << std::to_string(pItemId) << " specified in AiPlayerbot.GearProgressionSystem." << std::to_string(itemProgressionLevel) << "." << std::to_string(cls) << "." << std::to_string(spec) << "." << std::to_string(slot);
+                    ss << "Equip failed: item=" << pItemId;
+
+                    if (proto)
+                    {
+                        ss << " name=" << proto->Name1;
+                    }
+
+                    ss << " slot=" << uint32(slot)
+                       << " result=" << uint32(result)
+                       << " dest=" << eDest;
+
                     ai->TellError(requester, ss.str());
                 }
             }
@@ -125,17 +256,24 @@ bool UpdateGearAction::Execute(Event& event)
 
 bool UpdateGearAction::isUseful()
 {
-    if (sPlayerbotAIConfig.gearProgressionSystemEnabled)
+    if (!sPlayerbotAIConfig.gearProgressionSystemEnabled)
     {
-        // Only for max level random bots that are playing with a real player
-        Player* master = GetMaster();
-        if (master && master->isRealPlayer() && bot->IsInGroup(master) && sRandomPlayerbotMgr.IsRandomBot(bot))
-        {
-            return bot->GetLevel() >= DEFAULT_MAX_LEVEL;
-        }
+        return false;
     }
 
-    return false;
+    Player* master = GetMaster();
+    if (!master || !master->isRealPlayer() || !bot->IsInGroup(master))
+    {
+        return false;
+    }
+
+    if (manualCommand)
+    {
+        return bot->GetLevel() >= DEFAULT_MAX_LEVEL;
+    }
+
+    return sRandomPlayerbotMgr.IsRandomBot(bot) &&
+        bot->GetLevel() >= DEFAULT_MAX_LEVEL;
 }
 
 uint8 UpdateGearAction::GetProgressionLevel(uint32 itemLevel)

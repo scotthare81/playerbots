@@ -117,6 +117,7 @@ private:
     std::string HandleBotCreate(Player* bot, Player* master, const std::string param);
     std::string HandleBotDelete(Player* bot, Player* master, const std::string param);
     std::string HandleBotGear(Player* bot, Player* master, const std::string param);
+    std::string HandleBotSpec(Player* bot, Player* master, const std::string param);
     std::string HandleBotTrainLearn(Player* bot, Player* master, const std::string param);
     std::string HandleBotFoodDrink(Player* bot, Player* master, const std::string param);
     std::string HandleBotPotions(Player* bot, Player* master, const std::string param);

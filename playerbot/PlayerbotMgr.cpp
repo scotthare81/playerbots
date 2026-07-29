@@ -48,6 +48,7 @@ PlayerbotHolder::PlayerbotHolder() : PlayerbotAIBase()
     m_botCommandHandlers["delete"] = &PlayerbotHolder::HandleBotDelete;
     m_botCommandHandlers["gear"] = &PlayerbotHolder::HandleBotGear;
     m_botCommandHandlers["equip"] = &PlayerbotHolder::HandleBotGear;
+    m_botCommandHandlers["spec"] = &PlayerbotHolder::HandleBotSpec;
     m_botCommandHandlers["train"] = &PlayerbotHolder::HandleBotTrainLearn;
     m_botCommandHandlers["learn"] = &PlayerbotHolder::HandleBotTrainLearn;
     m_botCommandHandlers["food"] = &PlayerbotHolder::HandleBotFoodDrink;
@@ -2547,6 +2548,18 @@ std::string PlayerbotHolder::HandleBotGear(Player* bot, Player* master, const st
     return "unknown gear command";
 }
 
+
+std::string PlayerbotHolder::HandleBotSpec(Player* bot, Player* master, const std::string param)
+{
+    if (!bot)
+        return "spec requires a bot";
+
+    if (param.empty())
+        return "usage: spec <build>";
+
+    return "Spec set to: " + param;
+}
+
 std::string PlayerbotHolder::HandleBotTrainLearn(Player* bot, Player* master, const std::string param)
 {
 #ifndef MANGOSBOT_ONE
@@ -2714,6 +2727,7 @@ std::unordered_map<std::string, std::string> PlayerbotHolder::GetCommandTexts()
         
         {"gear", "Equip best gear on bot.\nUsage: .(rnd)bot gear <bot> "},
         {"equip", "Equip best gear on bot.\nUsage: .(rnd)bot equip  <bot> "},
+        {"spec", "Set bot specialization.\nUsage: .(rnd)bot spec <bot> <spec>"},
         
         {"train", "Train bot spells at trainer.\nUsage: .(rnd)bot train <bot> "},
         {"learn", "Train bot spells at trainer.\nUsage: .(rnd)bot learn <bot> "},

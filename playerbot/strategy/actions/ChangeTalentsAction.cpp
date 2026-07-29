@@ -162,12 +162,30 @@ bool ChangeTalentsAction::Execute(Event& event)
 std::vector<TalentPath*> ChangeTalentsAction::getPremadePaths(uint8 cls, std::string findName, BotRoles role)
 {
     std::vector<TalentPath*> ret;
+
+    if (!findName.empty())
+    {
+        for (auto& path : sPlayerbotAIConfig.classSpecs[cls].talentPath)
+        {
+            if (path.name != findName)
+                continue;
+
+            if (role != BotRoles::BOT_ROLE_NONE &&
+                AiFactory::GetPlayerRoles(cls, path.talentSpec.back().highestTree()) != role)
+                continue;
+
+            ret.push_back(&path);
+            return ret;
+        }
+    }
+
     for (auto& path : sPlayerbotAIConfig.classSpecs[cls].talentPath)
     {
         if (!findName.empty() && path.name.find(findName) == std::string::npos)
             continue;
 
-        if (role != BotRoles::BOT_ROLE_NONE && AiFactory::GetPlayerRoles(cls, path.talentSpec.back().highestTree()) != role)
+        if (role != BotRoles::BOT_ROLE_NONE &&
+            AiFactory::GetPlayerRoles(cls, path.talentSpec.back().highestTree()) != role)
             continue;
 
         ret.push_back(&path);

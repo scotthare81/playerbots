@@ -8,7 +8,7 @@ namespace ai
     class UpdateGearAction : public Action
     {
     public:
-        UpdateGearAction(PlayerbotAI* ai);
+        UpdateGearAction(PlayerbotAI* ai, bool manualCommand = false);
         virtual bool Execute(Event& event) override;
         virtual bool isUseful() override;
 
@@ -21,5 +21,6 @@ namespace ai
 
     private:
         std::vector<EnchantTemplate> enchants;
+        bool manualCommand;
     };
 }
